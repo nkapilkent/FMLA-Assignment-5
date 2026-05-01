@@ -1,0 +1,261 @@
+---
+title: "FMLA - Assignment 5"
+author: "Neetika Kapil"
+date: "2026-04-20"
+output:
+  pdf_document: default
+  html_document: default
+---
+#Load the Data and clean the Data (By removing missing values)
+```{r}
+library(cluster)
+library(dplyr)
+
+#Load the Data
+cereals <- read.csv("Cereals-1.csv")
+
+#Removing the missing values
+cereals_clean <- cereals[complete.cases(cereals), ]
+
+#Select numeric variables for clustering
+
+cereals_num <- cereals_clean[, c("calories","protein","fat","sodium",
+                                 "fiber","carbo","sugars","potass",
+                                 "vitamins","shelf","weight","cups","rating")]
+```
+
+
+```{r}
+#Normalize the Data
+scaled_data <- scale(cereals_num)
+
+# Distance matrix
+d <- dist(scaled_data, method = "euclidean")
+
+#Compute Euclidean Distance
+dist_matrix <- dist(scaled_data, method = "euclidean")
+```
+
+
+#Apply AGNES with four linkage method
+```{r}
+
+#Apply AGNES hierarchical clustering with 4 linkage methods
+agnes_single   <- agnes(scaled_data, method = "single")
+agnes_complete <- agnes(scaled_data, method = "complete")
+agnes_average  <- agnes(scaled_data, method = "average")
+agnes_ward     <- agnes(scaled_data, method = "ward")
+
+#Compare agglomerative coefficients
+
+c( single   = agnes_single$ac,
+   complete = agnes_complete$ac,
+   average  = agnes_average$ac,
+   ward     = agnes_ward$ac )
+```
+The best method is chosen on the basis of agglomerative coefficient given by AGNES method.Higher the AC better the clustering structure.The above values shows the agglomerative coefficient for all.
+
+#The Single linkage method has Ac of 0.6067859 that shows its weak structure and its not suitable.
+
+#The Complete linkage method has Ac of 0.8353712 that shows it has strong structure along with good compact clusters.
+
+#The Average linkage method has Ac of 0.7766075 that shows it has moderate structure and is acceptable.
+
+#The Ward linkage method has AC of 0.9046 proving it the best methos with the strongest structure.
+
+```{r}
+#Choose the number of clusters and Plot dendrogram
+
+par(mfrow=c(2,2))
+plot(agnes_single, main="Single Linkage")
+plot(agnes_complete, main="Complete Linkage")
+plot(agnes_average, main="Average Linkage")
+plot(agnes_ward, main="Ward Linkage")
+
+```
+
+```{r}
+#Clustering using the best method (Ward)
+
+hc_ward <- hclust(dist_matrix, method = "ward.D2")
+
+plot(hc_ward, main="Final Dendrogram (Ward)", xlab="", sub="")
+rect.hclust(hc_ward, k=4, border="orange")   # choose any k you want
+
+```
+#How many clusters would you choose?
+
+```{r}
+# I would choose four clusters based on above WARD dendrogram, as there is significant difference in fusion height when its moved from four to three clusters, so it provides a clear segmentation of the cereals by maintaining meaningful nutritional differences.
+
+hc_ward <- hclust(dist_matrix, method = "ward.D2")
+
+clusters <- cutree(hc_ward, k = 4)
+
+table(clusters)
+
+```
+```{r}
+plot(hc_ward, main="Ward Dendrogram")
+rect.hclust(hc_ward, k = 4, border = "blue")
+
+```
+#As, Ward’s method tends to favor 3–5 clusters,it minimizes within‑cluster variance and 4 clusters gives the best balance between detail and interpretability.
+
+#Structure of the cluster
+As I have selected  Ward linkage and k = 4 cluster, so below is the WARD structure looks like:
+
+Cluster 1 -  Balanced / moderate cereals: 
+Moderate sugar, moderate fiber, moderate calories (e.g., Cheerios, Life, Wheaties)
+
+Cluster 2 - Sugary children cereals: 
+High sugar, low protein, low fiber, moderate calories (e.g.Cocoa Puffs, Lucky Charms)
+
+Cluster 3 - High‑fiber, low‑sugar cereals: 
+Characterized by high fiber, low calories, low sugar, high potassium (e.g., 100% Bran, All‑Bran, Shredded Wheat)
+
+Cluster 4 - Granola / muesli / nut‑based cereals:
+Higher fat, higher calories, dense ingredients (e.g., Muesli blends, Great Grains)
+
+```{r}
+#Stability check (Using Partition A And Partition B Method)
+
+# Split the data randomly into two partitions
+
+set.seed(123)
+
+n <- nrow(scaled_data)
+index <- sample(1:n, n/2)
+
+A <- scaled_data[index, ]
+B <- scaled_data[-index, ]
+```
+
+
+```{r}
+# Cluster Partition A using Ward
+
+hc_A <- hclust(dist(A), method = "ward.D2")
+clusters_A <- cutree(hc_A, k = 4)
+```
+
+```{r}
+#Compute Centroids of Cluster in A
+
+centroids_A <- aggregate(A, by = list(cluster = clusters_A), FUN = mean)
+centroids_A <- centroids_A[,-1]   # remove cluster label column
+
+#Assign each record in B to the nearest Centroids
+
+assign_to_centroid <- function(x, centers) {
+  dists <- apply(centers, 1, function(c) sum((x - c)^2))
+  return(which.min(dists))
+}
+
+clusters_B_pred <- apply(B, 1, assign_to_centroid, centers = centroids_A)
+```
+
+
+```{r}
+#Compare predicted B clusters to the clusters from clustering ALL data.
+
+hc_all <- hclust(dist(scaled_data), method = "ward.D2")
+clusters_all <- cutree(hc_all, k = 4)
+
+# Extract true cluster labels for B
+clusters_B_true <- clusters_all[-index]
+
+# Compare consistency
+table(clusters_B_pred, clusters_B_true)
+
+```
+
+#In the above table :
+Row = cluster assignment predicted for partition B.
+Column = “true” cluster assignment from clustering the full data set.
+
+#Cluster interpretation:
+
+Cluster 2 (predicted) → Cluster 2 (true) - 6 cereals match perfectly and it shows no misclassification - It is very stable cluster.
+
+Cluster 3 (predicted) → Cluster 3 (true) - 10 cereals match - Only 1 cereal is misclassified------ It is Highly stable cluster.
+
+Cluster 4 (predicted) → Cluster 4 (true) - 7 cereals matched - No misclassification - Extremely stable cluster.
+
+Cluster 1 (predicted) - 3 cereals match true cluster 1 - Only 1 cereal belongs to true cluster 2 and 9 cereals belong to true cluster 4 - Cluster 1 is the only unstable cluster.
+
+
+# The cluster stability is based on  randomly splitting the dataset into two partitions.Partition A was clustered using Ward’s method, and its centroids were used to assign cereals in partition B.The predicted cluster labels for partition B were then compared to the cluster assignments obtained from clustering the full dataset.
+
+# Cluster 2, Cluster 3, and Cluster 4 shows strong agreement between predicted and true labels, with almost all cereals assigned consistently. Cluster 1 shows some instability, with several cereals from the true Cluster 4 being assigned to Cluster 1 when using only partition A.
+
+#This interpretation shows that that three clusters are very stable, and one cluster is unstable and tends to merge with cluster 4.
+
+##Find a cluster of “healthy cereals.”Should the data be normalized? If not, how should they be used in the cluster analysis?
+
+No, the data should not be normalized for finding the cluster of "healthy cereals" as normalization would place all the cereals on the same scale and remove their nutritional meaning but actually in nutrition all variables have different values and importance.
+
+I would use the variables in their original units, because nutritional variables have real‑world meaning and different importance for health. 
+
+#Based on my data below is the  "healthy cluster" based on raw nutritional variables and this is the cluster that would be  recommended to elementary school cafeterias.
+
+They should be used in the cluster analysis on the basis of how much they directly reflect nutritional quality and it shows the the value of particular nutrition and their significance.
+
+fiber should be higher = healthier
+
+sugars should be lower = healthier
+
+fat should be lower = healthier
+
+sodium should be lower = healthier
+
+calories should be lower = healthier
+
+protein should be higher = healthier
+
+potassium should be higher = healthier.
+
+# This will naturally separate the healthy cereals from sugary ones.
+
+#Based on the nutritional facts below is the consideration data for each nutrition:
+
+The healthy cereal cluster should have High fiber, high protein, low sugar and low sodium.
+
+1. 100%_Bran - Very nutrient‑dense and low calorie
+
+2. All-Bran - High potassium (320mg)
+
+3. All-Bran_with_Extra_Fiber - One of the healthiest cereals in the data set.
+
+4. Bran_Flakes - Balanced and low fat
+
+5. Bran_Chex -Slightly lower protein but still fits the cluster
+
+6. Grape-Nuts - Very nutrient‑dense and low sugar
+
+7. Grape_Nuts_Flakes - Good potassium (85mg)
+
+8. Shredded_Wheat - Extremely clean ingredient profile.
+
+9. Shredded_Wheat_spoon_size - Extremely clean ingredient profile
+
+10. Puffed_Rice - Very low calorie (50)- Low fiber, but extremely clean
+
+11. Puffed_Wheat - Low fiber, but extremely clean
+
+12. Special_K - Low calorie and low sugar - Good for school menus
+
+13. Cheerios - Low fat, moderate sodium - Very healthy overall
+
+14. Quaker_Oat_Squares - Slightly higher sugar but still fits the healthy cluster.
+
+#That's why the raw nutritional variables should be used (calories, sugar, fiber, protein, etc.) directly in the clustering. This will allow variables with greater nutritional impact—such as sugar and sodium—to appropriately influence the cluster structure. Using unstandardized data produces a meaningful cluster of healthy cereals characterized by high fiber, low sugar, low sodium, and low fat.
+
+
+
+
+
+
+
+
+
